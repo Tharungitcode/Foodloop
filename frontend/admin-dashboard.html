@@ -1,0 +1,23 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Admin dashboard - FoodLoop</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Public+Sans:wght@400;600;700&display=swap"><link rel="stylesheet" href="css/style.css"></head><body><header id="topbar"></header>
+<main class="wrap">
+  <div class="page-head"><h1 style="font-size:2rem">Admin overview</h1><p>Users, donations and activity across FoodLoop.</p></div>
+  <div class="msg info" style="margin-top:20px">The admin endpoints are built in Stage 8. Until then the sections below stay empty.</div>
+  <section class="panel"><h2>Summary</h2><div id="summary"></div></section>
+  <section class="panel"><h2>Users</h2><div id="users"></div></section>
+  <section class="panel"><h2>Donations</h2><div id="donations"></div></section>
+</main>
+<script src="js/app.js"></script>
+<script>
+(async () => {
+  const user = await guard("ADMIN"); if (!user) return;
+  async function fill(id, path, render) {
+    const el = document.getElementById(id);
+    try { el.innerHTML = render(await api(path)); }
+    catch (e) { el.innerHTML = '<p class="empty">' + (e.status === 404 ? "Not available yet (Stage 8)." : esc(e.message)) + "</p>"; }
+  }
+  fill("summary", "/admin/summary", d => '<div class="stats">' + Object.entries(d || {}).map(([k, v]) => '<div class="stat"><b>' + esc(v) + "</b><span>" + esc(k) + "</span></div>").join("") + "</div>");
+  fill("users", "/admin/users", tableFrom);
+  fill("donations", "/admin/donations", tableFrom);
+})();
+</script>
+</body></html>

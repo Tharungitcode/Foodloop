@@ -1,0 +1,58 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NGO dashboard - FoodLoop</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Public+Sans:wght@400;600;700&display=swap"><link rel="stylesheet" href="css/style.css"></head><body><header id="topbar"></header>
+<main class="wrap">
+  <div class="page-head"><h1 style="font-size:2rem">Available food</h1><p>The food with the least time left is shown first.</p></div>
+  <div class="stats" id="stats"></div>
+  <section class="panel"><h2>Food you can request</h2><div class="grid" id="donations"></div></section>
+  <section class="panel"><h2>Your requests</h2><div class="list" id="requests"></div></section>
+</main>
+<script src="js/app.js"></script>
+<script>
+(async () => {
+  const user = await guard("NGO"); if (!user) return;
+  async function load() {
+    try {
+      const [donations, requests] = await Promise.all([api("/donations"), api("/requests")]);
+      draw(donations || [], requests || []);
+    } catch (e) { toast(e.message, "err"); }
+  }
+  function draw(donations, requests) {
+    const open = donations.filter(d => d.status === "AVAILABLE").sort(byPriority);
+    const count = s => requests.filter(r => reqStatus(r) === s).length;
+    document.getElementById("stats").innerHTML =
+      '<div class="stat"><b>' + open.length + "</b><span>Available now</span></div>" +
+      '<div class="stat"><b>' + count("PENDING") + "</b><span>Waiting for approval</span></div>" +
+      '<div class="stat"><b>' + count("APPROVED") + "</b><span>Ready to collect</span></div>" +
+      '<div class="stat"><b>' + (count("COLLECTED") + count("COMPLETED")) + "</b><span>Collected</span></div>";
+    document.getElementById("donations").innerHTML = open.length ? open.map(d => donationCard(d,
+      '<input type="number" min="1" max="' + esc(d.quantity) + '" value="' + esc(Math.min(d.quantity, 10)) + '" aria-label="Portions to request" id="q' + d.id + '">' +
+      '<button class="btn small" data-req="' + d.id + '">Request</button>')).join("") :
+      '<p class="empty">No food is available right now. Check back soon.</p>';
+    document.getElementById("requests").innerHTML = requests.length ? requests.map(r => {
+      const s = reqStatus(r);
+      const act = s === "APPROVED" ? '<button class="btn small" data-collect="' + r.id + '">Mark as collected</button>' : "";
+      const phone = (s === "APPROVED" || s === "COLLECTED" || s === "COMPLETED") && r.donorPhone ? '<br><span class="phone">Donor phone: ' + esc(r.donorPhone) + "</span>" : "";
+      return '<div class="item"><div class="info"><b>' + esc(r.foodName || "Donation #" + r.donationId) + "</b> " + badge(s) +
+        "<br>" + esc(r.requestedQuantity) + " portions requested" + phone + "</div><div>" + act + "</div></div>";
+    }).join("") : '<p class="empty">You have not requested any food yet.</p>';
+  }
+  document.addEventListener("click", async e => {
+    const rq = e.target.closest("button[data-req]"), cl = e.target.closest("button[data-collect]");
+    if (!rq && !cl) return;
+    const btn = rq || cl; setBusy(btn, true);
+    try {
+      if (rq) {
+        const id = Number(rq.dataset.req), qty = Number(document.getElementById("q" + id).value);
+        if (!(qty >= 1)) throw new Error("Enter how many portions you need.");
+        await api("/requests", { method: "POST", body: { donationId: id, requestedQuantity: qty } });
+        toast("Request sent. The donor will reply soon.", "ok");
+      } else {
+        await api("/requests/" + cl.dataset.collect + "/collect", { method: "PUT" });
+        toast("Marked as collected", "ok");
+      }
+      await load();
+    } catch (err) { toast(err.message, "err"); setBusy(btn, false); }
+  });
+  load();
+})();
+</script>
+</body></html>

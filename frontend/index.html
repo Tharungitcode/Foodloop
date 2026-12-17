@@ -1,0 +1,36 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>FoodLoop - Surplus food to people who need it</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Public+Sans:wght@400;600;700&display=swap"><link rel="stylesheet" href="css/style.css"></head><body><header id="topbar"></header>
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <h1>Surplus food reaches people before it expires.</h1>
+      <p class="lead">Canteens, hotels and function halls post what they have left. NGOs see the most urgent food first, request it, and collect it in time.</p>
+      <div class="cta" id="cta">
+        <a class="btn" href="register.html">Register as donor or NGO</a>
+        <a class="btn alt" href="login.html">Log in</a>
+      </div>
+    </div>
+    <article class="card p-CRITICAL demo-card" aria-label="Example donation">
+      <div style="display:flex;justify-content:space-between"><h3>Veg Biryani</h3><span class="badge s-REQUESTED">AVAILABLE</span></div>
+      <div class="meta">Cooked Meal &middot; 50 portions &middot; College Canteen</div>
+      <div class="left" id="demoLeft">24m left</div>
+      <div class="meta">Priority: <b>CRITICAL</b>. Food with the least time left moves to the top.</div>
+    </article>
+  </section>
+  <h2>How a donation travels</h2>
+  <ol class="flow">
+    <li><b>Donor posts food</b>Quantity, place and a collection deadline.</li>
+    <li><b>NGO requests it</b>Chooses how many portions it can take.</li>
+    <li><b>Donor approves</b>The donor's phone number is shared with the NGO.</li>
+    <li><b>NGO collects</b>Picks up the food from the donor.</li>
+    <li><b>Donor confirms</b>The donation is marked completed.</li>
+  </ol>
+</main>
+<footer>FoodLoop &middot; Smart Food Redistribution System</footer>
+<script src="js/app.js"></script>
+<script>
+  topbar(Store.user && Store.token ? Store.user : null);
+  if (Store.token && Store.user) {
+    document.getElementById("cta").innerHTML = '<a class="btn" href="' + (DASHBOARDS[Store.user.role] || "login.html") + '">Go to your dashboard</a>';
+  }
+</script>
+</body></html>

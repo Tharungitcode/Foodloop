@@ -1,0 +1,98 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Donor dashboard - FoodLoop</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Public+Sans:wght@400;600;700&display=swap"><link rel="stylesheet" href="css/style.css"></head><body><header id="topbar"></header>
+<main class="wrap">
+  <div class="page-head"><h1 style="font-size:2rem">Your donations</h1><p>Post surplus food and respond to NGO requests.</p></div>
+  <div class="stats" id="stats"></div>
+  <div class="cols">
+    <section class="panel"><h2>Post food</h2>
+      <form id="form" novalidate>
+        <div class="field"><label for="foodName">Food name</label><input id="foodName" required></div>
+        <div class="row">
+          <div class="field"><label for="foodCategory">Category</label><select id="foodCategory"><option>Cooked Meal</option><option>Bakery</option><option>Fruits and Vegetables</option><option>Packaged Food</option><option>Other</option></select></div>
+          <div class="field"><label for="quantity">Portions</label><input id="quantity" type="number" min="1" required></div>
+        </div>
+        <div class="field"><label for="location">Pickup location</label><input id="location" required></div>
+        <div class="field"><label for="preparedTime">Prepared at</label><input id="preparedTime" type="datetime-local" required></div>
+        <div class="field"><label for="deadline">Collect by</label><input id="deadline" type="datetime-local" required><div class="hint">Food closer to this time gets a higher priority.</div></div>
+        <div class="field"><label for="description">Notes (optional)</label><textarea id="description" rows="2"></textarea></div>
+        <div id="formMsg"></div>
+        <button class="btn" id="post" type="submit">Post donation</button>
+      </form>
+    </section>
+    <div>
+      <section class="panel"><h2>Requests from NGOs</h2><div class="list" id="requests"></div></section>
+      <section class="panel"><h2>Your donations</h2><div class="grid" id="donations"></div></section>
+    </div>
+  </div>
+</main>
+<script src="js/app.js"></script>
+<script>
+(async () => {
+  const user = await guard("DONOR"); if (!user) return;
+  const pad = n => String(n).padStart(2, "0");
+  const local = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  document.getElementById("preparedTime").value = local(new Date());
+  document.getElementById("deadline").value = local(new Date(Date.now() + 2 * 3600 * 1000));
+
+  async function load() {
+    try {
+      const [donations, requests] = await Promise.all([api("/donations"), api("/requests")]);
+      draw(donations || [], requests || []);
+    } catch (e) { toast(e.message, "err"); }
+  }
+  function draw(donations, requests) {
+    donations.sort(byPriority);
+    const active = donations.filter(d => ["AVAILABLE", "REQUESTED", "APPROVED", "COLLECTED"].includes(d.status)).length;
+    const done = donations.filter(d => d.status === "COMPLETED").length;
+    const pending = requests.filter(r => reqStatus(r) === "PENDING").length;
+    document.getElementById("stats").innerHTML =
+      '<div class="stat"><b>' + donations.length + "</b><span>Total donations</span></div>" +
+      '<div class="stat"><b>' + active + "</b><span>Active</span></div>" +
+      '<div class="stat"><b>' + done + "</b><span>Completed</span></div>" +
+      '<div class="stat"><b>' + pending + "</b><span>Waiting for your reply</span></div>";
+    document.getElementById("donations").innerHTML = donations.length ? donations.map(d => donationCard(d)).join("") :
+      '<p class="empty">No donations yet. Post your first one using the form.</p>';
+    document.getElementById("requests").innerHTML = requests.length ? requests.map(r => {
+      const s = reqStatus(r); let act = "";
+      if (s === "PENDING") act = '<button class="btn small" data-act="approve" data-id="' + r.id + '">Approve</button><button class="btn small danger" data-act="reject" data-id="' + r.id + '">Reject</button>';
+      if (s === "COLLECTED") act = '<button class="btn small" data-act="complete" data-id="' + r.id + '">Confirm handover</button>';
+      return '<div class="item"><div class="info"><b>' + esc(r.foodName || "Donation #" + r.donationId) + "</b> " + badge(s) +
+        "<br>" + esc(r.ngoName) + " wants " + esc(r.requestedQuantity) + " portions" +
+        (r.ngoPhone ? '<br><span class="phone">NGO phone: ' + esc(r.ngoPhone) + "</span>" : "") + '</div><div class="actions" style="display:flex;gap:8px;align-items:center">' + act + "</div></div>";
+    }).join("") : '<p class="empty">No requests yet. NGOs will appear here when they request your food.</p>';
+  }
+
+  document.getElementById("requests").addEventListener("click", async e => {
+    const b = e.target.closest("button[data-act]"); if (!b) return;
+    setBusy(b, true);
+    try {
+      await api("/requests/" + b.dataset.id + "/" + b.dataset.act, { method: "PUT" });
+      toast("Request " + b.dataset.act + (b.dataset.act.endsWith("e") ? "d" : "ed"), "ok"); await load();
+    } catch (err) { toast(err.message, "err"); setBusy(b, false); }
+  });
+
+  document.getElementById("form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const v = id => document.getElementById(id).value.trim();
+    const fm = document.getElementById("formMsg"); fm.innerHTML = "";
+    const body = { foodName: v("foodName"), foodCategory: v("foodCategory"), quantity: Number(v("quantity")), location: v("location"),
+      preparedTime: v("preparedTime") + ":00", expiryOrCollectionDeadline: v("deadline") + ":00", description: v("description") };
+    let problem = "";
+    if (!body.foodName || !body.location) problem = "Enter the food name and pickup location.";
+    else if (!(body.quantity >= 1)) problem = "Portions must be at least 1.";
+    else if (new Date(body.expiryOrCollectionDeadline) <= new Date()) problem = "The collection deadline must be in the future.";
+    else if (new Date(body.preparedTime) > new Date(body.expiryOrCollectionDeadline)) problem = "Prepared time must be before the deadline.";
+    if (problem) { fm.innerHTML = '<div class="msg err">' + esc(problem) + "</div>"; return; }
+    const btn = document.getElementById("post"); setBusy(btn, true, "Posting...");
+    try {
+      await api("/donations", { method: "POST", body });
+      toast("Donation posted", "ok"); e.target.reset();
+      document.getElementById("preparedTime").value = local(new Date());
+      document.getElementById("deadline").value = local(new Date(Date.now() + 2 * 3600 * 1000));
+      await load();
+    } catch (err) { fm.innerHTML = '<div class="msg err">' + esc(err.message) + "</div>"; }
+    setBusy(btn, false, "Post donation");
+  });
+  load();
+})();
+</script>
+</body></html>

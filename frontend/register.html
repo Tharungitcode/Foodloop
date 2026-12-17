@@ -1,0 +1,39 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Register - FoodLoop</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Public+Sans:wght@400;600;700&display=swap"><link rel="stylesheet" href="css/style.css"></head><body><header id="topbar"></header>
+<main class="wrap"><section class="panel auth">
+  <h1 style="font-size:2rem">Create your account</h1>
+  <div id="msg"></div>
+  <form id="form" novalidate>
+    <div class="field"><label for="role">I am registering as</label>
+      <select id="role"><option value="DONOR">A donor (I have surplus food)</option><option value="NGO">An NGO (we collect food)</option></select></div>
+    <div class="field"><label for="name">Name or organisation</label><input id="name" autocomplete="name" required></div>
+    <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required></div>
+    <div class="field"><label for="phone">Phone number</label><input id="phone" inputmode="numeric" maxlength="10" required><div class="hint">10 digits. It is shown to the other side only after a request is approved.</div></div>
+    <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="new-password" required><div class="hint">At least 8 characters, with a letter and a number.</div></div>
+    <button class="btn" id="go" type="submit">Create account</button>
+  </form>
+  <p style="margin-top:1em">Already registered? <a href="login.html">Log in</a></p>
+</section></main>
+<script src="js/app.js"></script>
+<script>
+  topbar(null);
+  const msg = document.getElementById("msg");
+  document.getElementById("form").addEventListener("submit", async e => {
+    e.preventDefault(); msg.innerHTML = "";
+    const v = id => document.getElementById(id).value.trim();
+    const body = { name: v("name"), email: v("email"), password: document.getElementById("password").value, role: v("role"), phone: v("phone") };
+    let problem = "";
+    if (!body.name) problem = "Enter your name.";
+    else if (!/^\S+@\S+\.\S+$/.test(body.email)) problem = "Enter a valid email address.";
+    else if (!/^\d{10}$/.test(body.phone)) problem = "Phone number must be exactly 10 digits.";
+    else if (!/^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(body.password)) problem = "Password needs 8+ characters with a letter and a number.";
+    if (problem) { msg.innerHTML = '<div class="msg err">' + esc(problem) + "</div>"; return; }
+    const btn = document.getElementById("go"); setBusy(btn, true, "Creating...");
+    try {
+      await api("/users/register", { method: "POST", body, auth: false });
+      location.href = "login.html?registered=1";
+    } catch (err) {
+      msg.innerHTML = '<div class="msg err">' + esc(err.message) + "</div>"; setBusy(btn, false, "Create account");
+    }
+  });
+</script>
+</body></html>
